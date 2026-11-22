@@ -1,10 +1,11 @@
 # The pod process model
 
-**Status:** first written 2026-11-22, against `babo/office/relay.py` (373 lines),
+**Status:** first written 2026-11-22, against the babo office tree at `ed362d054`, then **re-based 2026-11-22 onto
+`624151864`, the head it was placed on**, and every citation below is a line in
+that head: `babo/office/relay.py` (375 lines),
 `babo/office/hop.py` (174 lines), `relay/entrypoint.sh` (422 lines),
-`relay/Containerfile`, and `docs/OFFICE-RELAY.md` (194 lines). The head read was
-the merge of `dova/cove-wiring` into main (`c2e71b7`) for Cove and `babo-83` for
-the office tree.
+`relay/Containerfile`, and `docs/OFFICE-RELAY.md` (183 lines). Cove's head is
+the merge of `dova/cove-wiring` into main (`c2e71b7`).
 
 **What this is:** four decisions that are already made in code, written down so
 that the next change can be judged against them instead of against taste.
@@ -51,18 +52,18 @@ The relay's surface is five calls (`relay.py:11-47`, contract of record:
 `docs/OFFICE-RELAY.md`; the five are specified there and are **not** restated
 here). Two of them are the stop path:
 
-- **`quiesce`** (`relay.py:271-284`) stops admitting work and returns the turn
+- **`quiesce`** (`relay.py:270-283`) stops admitting work and returns the turn
   position. It is quiesce, not kill.
-- **`flush`** (`relay.py:286-296`) persists and confirms. `persisted: true` is
+- **`flush`** (`relay.py:285-295`) persists and confirms. `persisted: true` is
   returned only when the agent's own answer says the store was written
-  (`_store_written`, `relay.py:223-226`).
+  (`_store_written`, `relay.py:222-225`).
 
-The position is **plural** (`relay.py:83-86`): the agent holds one lock per
+The position is **plural** (`relay.py:82-85`): the agent holds one lock per
 session, so a pod can be running several turns at once, and a singular position
 lets a Manager restart into a live one. `turns` carries `session`, `turn_id` and
-`wall_started_at` and nothing else — the surface is closed (`relay.py:160-175`).
+`wall_started_at` and nothing else — the surface is closed (`relay.py:159-174`).
 
-A half position is not an answer. `_says_turn_position` (`relay.py:182-214`)
+A half position is not an answer. `_says_turn_position` (`relay.py:181-213`)
 enumerates five ways to be half of one — no boolean `in_flight`, no `turns` list, a
 list that contradicts `in_flight` in either direction, a `count` that disagrees
 with the list, a turn that cannot name its session or itself — and every one of
@@ -78,14 +79,19 @@ them separately, because they fail separately.
    from an unknown payload, never defaulted (`relay.py:13-16`). `seen: false` is a
    claim a blind relay cannot make; `delivered: false` is a claim about an effect
    nobody observed.
-2. **A timeout is `unknown`** (`relay.py:130-143`, `relay.py:323-327`). The relay
+2. **A timeout is `unknown`** (`relay.py:129-142`, `relay.py:325-329`). The relay
    cannot tell "never arrived" from "still working", so it says neither. `message`
-   is the sharp case: the completion door it used before took a whole turn and
-   answered afterwards, which made a non-trivial turn look like a timeout.
+   is the sharp case: **the door it uses today takes a whole turn and answers
+   afterwards** (`relay.py:299-310`), so a 2xx means *the agent took a turn and
+   returned*, not *an entry was queued* — and `delivered` is the strongest word
+   that door can support and the weakest word a notification needs. The timeout
+   sentence is worded for that door: "so whether it took the turn is unknown"
+   (`relay.py:328`). When `/v1/office/message` lands, the call changes one
+   constant and the word gets its ordinary meaning.
 3. **A refusal is an answer; `unknown` is not.** A 4xx carrying `detail` is the
    agent's own words and passes through untouched. `404`/`405` are **not**
    refusals — they are the absence of a door, and the relay says so rather than
-   reporting a router artefact as the agent's opinion (`relay.py:364-373`).
+   reporting a router artefact as the agent's opinion (`relay.py:367-375`).
 4. **The status code is a claim about this hop**, not about the agent. The handlers
    choose no status at all; the HTTP glue answers `200` even for an agent that
    never replied, because the relay is fine and the agent is not answering
@@ -130,10 +136,11 @@ reason this document has a §4 at all.
 
 ## 5. What is mechanism and what is promise
 
-`relay.py:39-47` says it plainly: **only `message` has a route to knock on today.**
-`status`, `quiesce` and `flush` declare their paths (`relay.py:75-78`) and the
-agent grows the routes behind them, importing the constants rather than re-typing
-them. Until they land, those three answer `unknown`, and **a row that expects
+`relay.py:39-47` says it plainly: **only `message` has a route to knock on today**
+— and at this head that route is `/v1/chat/completions` (`relay.py:74`), the
+completion door, not the notification door. `status`, `quiesce` and `flush`
+declare their paths (`relay.py:74-77`) and the agent grows the routes behind them,
+importing the constants rather than re-typing them. Until they land, those three answer `unknown`, and **a row that expects
 `unknown` from them is a pass, not a red.**
 
 So of the four decisions above: §1 is structural, §3 and §4 are running code on
@@ -188,7 +195,7 @@ reconfigured in place by a process outside the pod.
 
 - **No supervisor.** See §1.
 - **No second door.** The relay is the pod's only window; nothing else in the
-  cluster talks to the agent (`relay.py:236-238` — the door is loopback in every
+  cluster talks to the agent (`relay.py:232-234` — the door is loopback in every
   real deployment, because the agent binds loopback and never the wire).
 - **No egress.** Whether a pod may reach the internet is a separate ruling and a
   separate vocabulary; nothing here depends on the answer.
